@@ -3,10 +3,12 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
 use std::hash::Hasher;
 use std::num::NonZeroUsize;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
+use std::sync::OnceLock;
 use std::sync::Weak;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
@@ -28,6 +30,7 @@ use crate::McpRuntimeContext;
 use crate::ToolInfo;
 use crate::server::McpServerConnectionIdentity;
 use crate::server::has_explicit_http_authorization;
+use crate::tool_catalog_store::ToolCatalogStore;
 
 const TOOL_CATALOG_CACHE_CAPACITY: usize = 32;
 const TOOL_CATALOG_CACHE_TTL: Duration = Duration::from_secs(30 * 60);
@@ -51,6 +54,8 @@ impl Default for McpToolCatalogCache {
 struct ToolCatalogCacheEntry {
     state: Mutex<ToolCatalogCacheState>,
     next_fetch_generation: AtomicU64,
+    store_key: [u8; 20],
+    store: OnceLock<ToolCatalogStore>,
 }
 
 #[derive(Default)]
@@ -98,23 +103,52 @@ impl McpToolCatalogCache {
             client_context,
             connection_identity,
         )?;
+        let store_key = identity.store_key();
         let entry = lock_unpoisoned(&self.entries)
-            .get_or_insert(identity, || Arc::new(ToolCatalogCacheEntry::default()))
+            .get_or_insert(identity, || Arc::new(ToolCatalogCacheEntry::new(store_key)))
             .clone();
         Some(McpToolCatalogCacheContext { entry })
     }
 }
 
-impl Default for ToolCatalogCacheEntry {
-    fn default() -> Self {
+impl ToolCatalogCacheEntry {
+    fn new(store_key: [u8; 20]) -> Self {
         Self {
             state: Mutex::new(ToolCatalogCacheState::default()),
             next_fetch_generation: AtomicU64::new(0),
+            store_key,
+            store: OnceLock::new(),
         }
     }
 }
 
 impl McpToolCatalogCacheContext {
+    /// Shares this catalog with later Codex processes using the same `codex_home`.
+    ///
+    /// Only use it for servers on the local machine: remote environment identity is
+    /// process-scoped. An empty in-memory entry is seeded from the stored catalog, so the first
+    /// model request of a new process advertises the same tools as the previous process.
+    pub(crate) fn persist_under(self, codex_home: &Path) -> Self {
+        let mut loaded = false;
+        let store = self.entry.store.get_or_init(|| {
+            loaded = true;
+            ToolCatalogStore::new(codex_home, &self.entry.store_key)
+        });
+        if loaded {
+            let mut state = lock_unpoisoned(&self.entry.state);
+            if state.snapshot.is_none()
+                && !state.disabled_by_server
+                && let Some(tools) = store.load()
+            {
+                state.snapshot = Some(ToolCatalogSnapshot {
+                    tools,
+                    published_at: Instant::now(),
+                });
+            }
+        }
+        self
+    }
+
     pub(crate) fn has_tools(&self) -> bool {
         self.current_tools().is_some_and(|tools| !tools.is_empty())
     }
@@ -184,6 +218,9 @@ impl McpToolCatalogCacheContext {
         let mut state = lock_unpoisoned(&self.entry.state);
         state.disabled_by_server = true;
         state.snapshot = None;
+        if let Some(store) = self.entry.store.get() {
+            store.remove();
+        }
     }
 
     pub(crate) fn publish_if_newest(&self, ticket: McpToolCatalogFetchTicket, tools: &[ToolInfo]) {
@@ -200,6 +237,10 @@ impl McpToolCatalogCacheContext {
         }
         state.last_accepted_generation = ticket.generation;
         state.optional_startup_deadline = None;
+        // Written under the lock so a slower, older publication cannot overwrite a newer one.
+        if let Some(store) = self.entry.store.get() {
+            store.save(&tools);
+        }
         state.snapshot = Some(ToolCatalogSnapshot {
             tools,
             published_at: Instant::now(),
@@ -248,6 +289,20 @@ impl Hash for ToolCatalogIdentity {
 }
 
 impl ToolCatalogIdentity {
+    /// Process-independent part of the identity; the environment is local when stored.
+    fn store_key(&self) -> [u8; 20] {
+        let (ToolCatalogTransportIdentity::Stdio { fingerprint }
+        | ToolCatalogTransportIdentity::StreamableHttp { fingerprint }) = &self.transport;
+        let mut hasher = Sha1::new();
+        hasher.update(self.server_name.as_bytes());
+        hasher.update([0]);
+        hasher.update(fingerprint);
+        if let Some(cwd) = &self.local_stdio_fallback_cwd {
+            hasher.update(cwd.as_os_str().as_encoded_bytes());
+        }
+        hasher.finalize().into()
+    }
+
     fn new(
         server_name: &str,
         config: &McpServerConfig,

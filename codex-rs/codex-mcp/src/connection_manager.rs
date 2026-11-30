@@ -520,18 +520,29 @@ impl McpConnectionSet {
             let tool_catalog_cache_context = if server_name == CODEX_APPS_MCP_SERVER_NAME {
                 None
             } else if let Ok(environment) = resolved_environment.as_ref() {
-                tool_catalog_cache.context(
-                    &server_name,
-                    &configured_config,
-                    &runtime_context,
-                    environment.as_ref(),
-                    (&client_elicitation_capability, &client_mcp_extensions),
-                    Some((
-                        &connection_identity,
-                        protocol_mode,
-                        server.is_agent_plugin(),
-                    )),
-                )
+                let local = environment
+                    .as_ref()
+                    .is_none_or(|environment| !environment.is_remote());
+                tool_catalog_cache
+                    .context(
+                        &server_name,
+                        &configured_config,
+                        &runtime_context,
+                        environment.as_ref(),
+                        (&client_elicitation_capability, &client_mcp_extensions),
+                        Some((
+                            &connection_identity,
+                            protocol_mode,
+                            server.is_agent_plugin(),
+                        )),
+                    )
+                    .map(|context| {
+                        if local {
+                            context.persist_under(&codex_home)
+                        } else {
+                            context
+                        }
+                    })
             } else {
                 None
             };

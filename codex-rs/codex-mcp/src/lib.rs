@@ -115,5 +115,6 @@ pub(crate) mod rmcp_client;
 pub(crate) mod runtime;
 pub(crate) mod server;
 mod tool_catalog_cache;
+mod tool_catalog_store;
 pub(crate) mod tools;
 mod trusted_access;

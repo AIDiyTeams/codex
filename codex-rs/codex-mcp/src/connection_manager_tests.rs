@@ -2327,6 +2327,51 @@ async fn tool_catalog_cache_sanitizes_tools_and_tracks_environment_generation() 
 }
 
 #[test]
+fn tool_catalog_cache_is_shared_with_the_next_process_under_codex_home() {
+    let codex_home = tempdir().expect("codex home");
+    let runtime_context = McpRuntimeContext::new(
+        Arc::new(environment_manager_without_environments()),
+        PathBuf::from("/tmp"),
+    );
+    let config: McpServerConfig =
+        serde_json::from_value(serde_json::json!({ "command": "docs-mcp" })).expect("MCP config");
+    // Each process starts with its own empty in-memory cache.
+    let process_context = || {
+        McpToolCatalogCache::default()
+            .context(
+                "docs",
+                &config,
+                &runtime_context,
+                /*resolved_environment*/ None,
+                (
+                    &ElicitationCapability::default(),
+                    &ClientMcpExtensions::default(),
+                ),
+                /*connection_identity*/ None,
+            )
+            .expect("cache context")
+            .persist_under(codex_home.path())
+    };
+    let catalog = |context: &crate::tool_catalog_cache::McpToolCatalogCacheContext| {
+        serde_json::to_value(context.current_tools()).expect("catalog JSON")
+    };
+
+    let first = process_context();
+    let mut tool = create_test_tool("docs", "search");
+    tool.tool.annotations = Some(rmcp::model::ToolAnnotations::new().read_only(true));
+    first.publish_if_newest(first.begin_fetch(), &[tool]);
+
+    let next = process_context();
+    assert_eq!(catalog(&next), catalog(&first));
+
+    next.disable();
+    assert_eq!(
+        process_context().current_tools().map(|tools| tools.len()),
+        None
+    );
+}
+
+#[test]
 fn tool_catalog_cache_bypasses_remote_sourced_environment_variables() {
     let cache = McpToolCatalogCache::default();
     let runtime_context = McpRuntimeContext::new(
