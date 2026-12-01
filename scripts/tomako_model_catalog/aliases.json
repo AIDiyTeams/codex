@@ -20,5 +20,21 @@
   "openrouter/claude-opus-5.5": "claude-opus-5-5",
   "anthropic-promo/claude-opus-5-5": "claude-opus-5-5",
   "openrouter/anthropic/claude-sonnet-5-5": "claude-sonnet-5-5",
-  "anthropic-promo/claude-sonnet-5-5": "claude-sonnet-5-5"
+  "anthropic-promo/claude-sonnet-5-5": "claude-sonnet-5-5",
+  "openai-promo/gpt-5.6-luna": "gpt-5.6-luna",
+  "openai-promo/gpt-5.6-sol": "gpt-5.6-sol",
+  "openai-promo/gpt-6-astra": "gpt-6-astra",
+  "openai-promo/gpt-6-luna": "gpt-6-luna",
+  "openai-promo/gpt-6-sol": "gpt-6-sol",
+  "openai-promo/gpt-6.1-sol": "gpt-6.1-sol",
+  "openai-promo/gpt-6.1-terra": "gpt-6.1-terra",
+  "tomako/gpt-6-sol": "gpt-6-sol",
+  "openrouter/openai/gpt-6-sol": "gpt-6-sol",
+  "gpt-6-sol": "gpt-6-sol",
+  "tomako/text-fast-v1": "tomako/deepseek-v4-flash-vision-exp",
+  "tomako/text-balanced-v1": "tomako/deepseek-v4-flash-vision-exp",
+  "tomako/text-premium-v1": "tomako/deepseek-v4-flash-vision-exp",
+  "tomako/vision-balanced-v1": "tomako/deepseek-v4-flash-vision-exp",
+  "tomako/glm-5.2": "glm-5.2",
+  "tomako/qwen-3.8-max": "qwen3.8-max-preview"
 }

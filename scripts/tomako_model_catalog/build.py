@@ -98,7 +98,7 @@ def main():
     ):
         raise ValueError("invalid route inventory")
     sources = {}
-    for name in ("openai", "deepseek", "kimi", "anthropic"):
+    for name in ("openai", "deepseek", "kimi", "anthropic", "aliyun"):
         snapshot = load(SOURCES / (name + ".json"))
         entries = by_slug(snapshot)
         if not snapshot["source"] or sources.keys() & entries.keys():
