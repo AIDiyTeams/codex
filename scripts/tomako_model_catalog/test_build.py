@@ -8,7 +8,18 @@ class CatalogTests(unittest.TestCase):
         bundled = {"m": {"slug": "m", "version": 2}, "new": {"slug": "new"}}
         stale = {"m": {"slug": "m", "version": 1}}
         actual = assemble(bundled, stale, {"m": "m", "a/b/m": "m"}, ["a/b/m"])
-        self.assertEqual(actual, {**bundled, "a/b/m": {"slug": "a/b/m", "version": 2}})
+        self.assertEqual(
+            actual,
+            {
+                "new": {"slug": "new"},
+                "m": {"slug": "m", "version": 2, "auto_review_model_override": "m"},
+                "a/b/m": {
+                    "slug": "a/b/m",
+                    "version": 2,
+                    "auto_review_model_override": "a/b/m",
+                },
+            },
+        )
 
     def test_release_requires_exact_route_even_if_prefix_would_match(self):
         with self.assertRaisesRegex(ValueError, "without exact metadata"):

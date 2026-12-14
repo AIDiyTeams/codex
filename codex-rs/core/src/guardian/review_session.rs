@@ -1205,6 +1205,13 @@ async fn run_review_on_session(
     let parent_turn = params.parent_context.turn();
     let submission = review_session.io.submit_turn_input(
         TurnInputRequest::user_input(prompt_items.items)
+            // A host's gateway may authorize and bill each turn by this metadata. The review
+            // belongs to the parent turn, so it carries the same values.
+            .with_responses_metadata(
+                parent_turn
+                    .turn_metadata_state
+                    .responsesapi_client_metadata(),
+            )
             .with_thread_settings(codex_protocol::protocol::ThreadSettingsOverrides {
                 environments: Some(codex_protocol::protocol::TurnEnvironmentSelections::new(
                     parent_turn_legacy_fallback_cwd,
