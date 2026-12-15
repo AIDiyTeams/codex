@@ -21,6 +21,15 @@ class CatalogTests(unittest.TestCase):
             },
         )
 
+    def test_route_leaves_mode_instructions_to_the_client(self):
+        messages = {"collaboration_modes": {"default": "d"}, "approvals": {"never": "n"}}
+        models = assemble({"m": {"slug": "m", "model_messages": messages}}, {}, {"a/m": "m"}, ["a/m"])
+        self.assertEqual(
+            models["a/m"]["model_messages"],
+            {"collaboration_modes": None, "approvals": {"never": "n"}},
+        )
+        self.assertEqual(models["m"]["model_messages"], messages)
+
     def test_release_requires_exact_route_even_if_prefix_would_match(self):
         with self.assertRaisesRegex(ValueError, "without exact metadata"):
             assemble({"m": {"slug": "m"}}, {}, {}, ["m-v2"])

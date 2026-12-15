@@ -60,7 +60,14 @@ def dump_binary(binary, catalog=None):
 def route_entry(descriptor, alias):
     # A gateway serves its own routes only, never OpenAI's "codex-auto-review":
     # the conversation's own model answers its automatic approval reviews.
-    return {**descriptor, "slug": alias, "auto_review_model_override": alias}
+    entry = {**descriptor, "slug": alias, "auto_review_model_override": alias}
+    # Codex lets a model's own collaboration-mode text replace the client's, which
+    # is where the bridge sends Tomako's application instructions (with the mode's
+    # rules). Keeping it would drop those instructions for the whole conversation.
+    messages = entry.get("model_messages")
+    if messages and messages.get("collaboration_modes"):
+        entry["model_messages"] = {**messages, "collaboration_modes": None}
+    return entry
 
 
 def assemble(bundled, sources, aliases, routes):
