@@ -1,10 +1,12 @@
 mod audio;
 mod callbacks;
+mod command_wait;
 mod globals;
 mod module_loader;
 mod timers;
 mod value;
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
@@ -146,7 +148,8 @@ struct RuntimeConfig {
 
 pub(super) struct RuntimeState {
     event_tx: mpsc::UnboundedSender<RuntimeEvent>,
-    pending_tool_calls: HashMap<String, v8::Global<v8::PromiseResolver>>,
+    pending_tool_calls: HashMap<String, command_wait::PendingTool>,
+    running_sessions: BTreeSet<i32>,
     pending_timeouts: HashMap<u64, timers::ScheduledTimeout>,
     stored_values: HashMap<String, JsonValue>,
     stored_value_writes: HashMap<String, JsonValue>,
@@ -189,6 +192,7 @@ fn run_runtime(
     scope.set_slot(RuntimeState {
         event_tx: event_tx.clone(),
         pending_tool_calls: HashMap::new(),
+        running_sessions: BTreeSet::new(),
         pending_timeouts: HashMap::new(),
         stored_values: config.stored_values,
         stored_value_writes: HashMap::new(),
@@ -220,6 +224,7 @@ fn run_runtime(
             stored_value_writes,
             error_text,
         } => {
+            command_wait::report_running(scope);
             send_result(&event_tx, stored_value_writes, error_text);
             return;
         }
@@ -263,6 +268,7 @@ fn run_runtime(
                 stored_value_writes,
                 error_text,
             } => {
+                command_wait::report_running(scope);
                 send_result(&event_tx, stored_value_writes, error_text);
                 return;
             }
@@ -314,6 +320,7 @@ fn capture_scope_send_error(
         .map(|state| state.stored_value_writes.clone())
         .unwrap_or_default();
 
+    command_wait::report_running(scope);
     send_result(event_tx, stored_value_writes, error_text);
 }
 

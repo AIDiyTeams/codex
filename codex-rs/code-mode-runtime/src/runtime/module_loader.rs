@@ -66,16 +66,18 @@ fn is_exit_exception(
 pub(super) fn resolve_tool_response(
     scope: &mut v8::PinScope<'_, '_>,
     id: &str,
-    response: Result<JsonValue, String>,
+    mut response: Result<JsonValue, String>,
 ) -> Result<(), String> {
-    let resolver = {
-        let state = scope
-            .get_slot_mut::<RuntimeState>()
-            .ok_or_else(|| "runtime state unavailable".to_string())?;
-        state.pending_tool_calls.remove(id)
-    }
-    .ok_or_else(|| format!("unknown tool call `{id}`"))?;
-
+    let state = scope
+        .get_slot_mut::<RuntimeState>()
+        .ok_or_else(|| "runtime state unavailable".to_string())?;
+    let pending = state
+        .pending_tool_calls
+        .remove(id)
+        .ok_or_else(|| format!("unknown tool call `{id}`"))?;
+    let Some(resolver) = state.resume_or_finish(pending, &mut response) else {
+        return Ok(());
+    };
     let tc = std::pin::pin!(v8::TryCatch::new(scope));
     let mut tc = tc.init();
     let resolver = v8::Local::new(&tc, &resolver);
