@@ -59,16 +59,9 @@ pub(super) fn tool_callback(
         throw_type_error(scope, "runtime state unavailable");
         return;
     };
-    let id = format!("tool-{}", state.next_tool_call_id);
-    state.next_tool_call_id = state.next_tool_call_id.saturating_add(1);
-    let event_tx = state.event_tx.clone();
-    state.pending_tool_calls.insert(id.clone(), resolver);
-    let _ = event_tx.send(RuntimeEvent::ToolCall {
-        id,
-        name: tool_name,
-        kind: tool_kind,
-        input,
-    });
+    let pending =
+        super::command_wait::PendingTool::new(resolver, &tool_name, tool_kind, input.as_ref());
+    state.dispatch_tool(pending, tool_name, tool_kind, input);
     retval.set(promise.into());
 }
 

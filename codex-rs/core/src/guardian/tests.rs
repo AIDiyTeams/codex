@@ -2209,6 +2209,11 @@ async fn guardian_review_request_layout_matches_model_visible_request_snapshot()
         Arc::make_mut(&mut settings.model_info).auto_review_model_override =
             Some("codex-auto-review".to_string());
     });
+    turn.turn_metadata_state
+        .set_responsesapi_client_metadata(HashMap::from([(
+            "host.turn_grant".to_string(),
+            "grant-of-the-parent-turn".to_string(),
+        )]));
     let session = Arc::new(session);
     let turn = Arc::new(turn);
     seed_guardian_parent_history(&session, &turn).await;
@@ -2310,6 +2315,12 @@ async fn guardian_review_request_layout_matches_model_visible_request_snapshot()
     assert_eq!(
         guardian_nested_tool_names,
         vec!["exec_command", "view_image", "write_stdin"]
+    );
+    assert!(
+        request_body["client_metadata"]
+            .to_string()
+            .contains("grant-of-the-parent-turn"),
+        "guardian request should carry the host metadata of the turn it reviews"
     );
     let guardian_user_text = request.message_input_texts("user").join("\n");
     assert!(

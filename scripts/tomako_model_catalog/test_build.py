@@ -8,7 +8,27 @@ class CatalogTests(unittest.TestCase):
         bundled = {"m": {"slug": "m", "version": 2}, "new": {"slug": "new"}}
         stale = {"m": {"slug": "m", "version": 1}}
         actual = assemble(bundled, stale, {"m": "m", "a/b/m": "m"}, ["a/b/m"])
-        self.assertEqual(actual, {**bundled, "a/b/m": {"slug": "a/b/m", "version": 2}})
+        self.assertEqual(
+            actual,
+            {
+                "new": {"slug": "new"},
+                "m": {"slug": "m", "version": 2, "auto_review_model_override": "m"},
+                "a/b/m": {
+                    "slug": "a/b/m",
+                    "version": 2,
+                    "auto_review_model_override": "a/b/m",
+                },
+            },
+        )
+
+    def test_route_leaves_mode_instructions_to_the_client(self):
+        messages = {"collaboration_modes": {"default": "d"}, "approvals": {"never": "n"}}
+        models = assemble({"m": {"slug": "m", "model_messages": messages}}, {}, {"a/m": "m"}, ["a/m"])
+        self.assertEqual(
+            models["a/m"]["model_messages"],
+            {"collaboration_modes": None, "approvals": {"never": "n"}},
+        )
+        self.assertEqual(models["m"]["model_messages"], messages)
 
     def test_release_requires_exact_route_even_if_prefix_would_match(self):
         with self.assertRaisesRegex(ValueError, "without exact metadata"):

@@ -364,6 +364,15 @@ impl TurnMetadataState {
             filter_extra_metadata(responsesapi_client_metadata);
     }
 
+    /// Metadata the host attached to this turn, for a request made on the turn's behalf.
+    pub(crate) fn responsesapi_client_metadata(&self) -> Option<HashMap<String, String>> {
+        let metadata = self
+            .responsesapi_client_metadata
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (!metadata.is_empty()).then(|| metadata.clone().into_iter().collect())
+    }
+
     pub(crate) fn set_responses_api_metadata(
         &self,
         responses_api_metadata: BTreeMap<String, String>,

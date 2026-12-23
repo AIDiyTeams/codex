@@ -57,16 +57,28 @@ def dump_binary(binary, catalog=None):
         )
 
 
+def route_entry(descriptor, alias):
+    # A gateway serves its own routes only, never OpenAI's "codex-auto-review":
+    # the conversation's own model answers its automatic approval reviews.
+    entry = {**descriptor, "slug": alias, "auto_review_model_override": alias}
+    # Codex lets a model's own collaboration-mode text replace the client's, which
+    # is where the bridge sends Tomako's application instructions (with the mode's
+    # rules). Keeping it would drop those instructions for the whole conversation.
+    messages = entry.get("model_messages")
+    if messages and messages.get("collaboration_modes"):
+        entry["model_messages"] = {**messages, "collaboration_modes": None}
+    return entry
+
+
 def assemble(bundled, sources, aliases, routes):
     models = dict(bundled)
     for alias, canonical in aliases.items():
         descriptor = bundled.get(canonical) or sources.get(canonical)
         if not alias or not descriptor:
             raise ValueError(f"missing descriptor for {alias!r} -> {canonical!r}")
-        entry = {**descriptor, "slug": alias}
-        if alias in bundled and bundled[alias] != entry:
+        if alias in bundled and bundled[alias] != {**descriptor, "slug": alias}:
             raise ValueError(f"alias collides with bundled model: {alias}")
-        models[alias] = entry
+        models[alias] = route_entry(descriptor, alias)
     missing = sorted(set(routes) - models.keys())
     if missing:
         raise ValueError(
@@ -118,10 +130,7 @@ def main():
     # Codex may discard unrecognised fields from a newer upstream snapshot.
     # Compare aliases to the same descriptor as interpreted by this binary.
     for alias, canonical in load(SOURCES / "aliases.json").items():
-        if canonical in parsed and parsed[alias] != {
-            **parsed[canonical],
-            "slug": alias,
-        }:
+        if canonical in parsed and parsed[alias] != route_entry(parsed[canonical], alias):
             raise ValueError(f"parsed alias differs from canonical model: {alias}")
     resolution = verify_threads(binary, args.output, routes)
     receipt = {
